@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D-тренажёр линии производства нетканого полотна</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0b1120;color:#f8fafc;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+header{background:#0f172a;border-bottom:1px solid #1e293b;padding:7px 12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;z-index:10}
+.brand h1{font-size:13px;font-weight:700;color:#f8fafc}
+.brand p{font-size:10.5px;color:#94a3b8}
+.cam-bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.cam-btn,.otk-btn,.exam-btn{border-radius:6px;padding:5px 8px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid #334155}
+.cam-btn{background:#1e293b;color:#cbd5e1}.cam-btn:hover{background:#334155;color:#fff}.cam-btn.active{background:#2563eb;border-color:#3b82f6;color:#fff}
+.otk-btn{background:#047857;color:#ecfdf5;border-color:#10b981;font-weight:700}.otk-btn.active{background:#10b981;color:#022c22}
+.exam-btn{background:#b91c1c;color:#fef2f2;border-color:#ef4444;font-weight:700}.exam-btn.running{background:#f59e0b;border-color:#fbbf24;color:#0f172a}
+.workspace{flex:1;display:flex;position:relative;overflow:hidden}
+#canvas-wrap{flex:1;position:relative;cursor:grab;touch-action:none;min-height:200px}
+#canvas-wrap:active{cursor:grabbing}
+.diag-panel{position:absolute;top:10px;left:10px;width:325px;max-height:calc(100% - 76px);background:rgba(15,23,42,.94);border:1px solid #334155;border-radius:10px;padding:9px 11px;overflow-y:auto;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.diag-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid #1e293b;font-size:11px;font-weight:700}
+.badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;background:#064e3b;color:#6ee7b7;border:1px solid #059669}
+.badge.warn{background:#78350f;color:#fcd34d;border-color:#d97706}.badge.crit{background:#7f1d1d;color:#fca5a5;border-color:#dc2626}
+.preset-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px}
+.p-btn{background:#1e293b;border:1px solid #334155;color:#e2e8f0;border-radius:5px;padding:4px 6px;font-size:9.5px;text-align:left;cursor:pointer;line-height:1.22}.p-btn:hover{background:#334155;border-color:#60a5fa}
+.defect-card{background:#1e293b;border-left:4px solid #ef4444;border-radius:6px;padding:6px 8px;margin-bottom:5px;font-size:10px;line-height:1.32}
+.defect-card.warn{border-left-color:#f59e0b}.defect-card.ok{border-left-color:#10b981;background:rgba(6,78,59,.35)}
+.defect-title{font-weight:700;color:#f8fafc;margin-bottom:2px;font-size:10.5px}
+.defect-row{color:#cbd5e1;margin-top:2px}.defect-row b{color:#93c5fd}
+.exam-banner{background:#1e293b;border:1px solid #ef4444;border-radius:8px;padding:8px;margin-bottom:6px;font-size:10.5px;line-height:1.35}
+.exam-banner.solved{border-color:#10b981;background:rgba(6,78,59,.45)}
+.exam-stats{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:5px 0}
+.exam-stat-box{background:#0f172a;border:1px solid #334155;border-radius:5px;padding:4px;text-align:center}
+.exam-stat-box .lbl{font-size:9px;color:#94a3b8;display:block}.exam-stat-box .val{font-size:13px;font-weight:800;color:#fca5a5;font-family:monospace}
+.exam-banner.solved .exam-stat-box .val{color:#6ee7b7}
+.exam-actions{display:flex;gap:5px;margin-top:5px}
+.exam-act-btn{flex:1;background:#2563eb;color:#fff;border:none;border-radius:5px;padding:5px;font-size:10px;font-weight:700;cursor:pointer}.exam-act-btn.sec{background:#334155;color:#e2e8f0}
+.otk-modal{position:absolute;top:10px;right:10px;width:320px;max-height:calc(100% - 76px);background:rgba(15,23,42,.96);border:1px solid #10b981;border-radius:10px;padding:9px 11px;overflow-y:auto;z-index:7;box-shadow:0 10px 28px rgba(0,0,0,.55);display:none}
+.otk-modal.open{display:block}
+.otk-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:5px;margin-bottom:6px;border-bottom:1px solid #1e293b;font-size:11.5px;font-weight:700;color:#6ee7b7}
+.otk-close{background:#1e293b;border:1px solid #334155;color:#cbd5e1;border-radius:4px;padding:2px 6px;cursor:pointer}
+.otk-mat-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px}
+.mat-btn{background:#1e293b;border:1px solid #334155;color:#cbd5e1;border-radius:5px;padding:4px;font-size:10px;font-weight:600;cursor:pointer}.mat-btn.active{background:#065f46;border-color:#10b981;color:#ecfdf5}
+.otk-sample-btn{width:100%;background:#2563eb;color:#fff;border:none;border-radius:5px;padding:5px;font-size:10.5px;font-weight:700;cursor:pointer;margin-bottom:6px}
+.otk-card{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:6px 8px;margin-bottom:5px;font-size:10px}
+.otk-card-title{font-size:9.5px;font-weight:700;color:#93c5fd;margin-bottom:3px;display:flex;justify-content:space-between}
+.otk-scale-row{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0}
+.otk-big-num{font-size:14px;font-weight:800;font-family:monospace;color:#38bdf8}
+.otk-pill{font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px}.otk-pill.ok{background:#064e3b;color:#6ee7b7}.otk-pill.bad{background:#7f1d1d;color:#fca5a5}.otk-pill.warn{background:#78350f;color:#fcd34d}
+.otk-3pts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:3px}
+.pt-box{background:#0f172a;border:1px solid #334155;border-radius:4px;padding:3px;text-align:center}.pt-box .pt-lbl{font-size:8.5px;color:#94a3b8;display:block}.pt-box .pt-val{font-size:11px;font-weight:700;font-family:monospace}
+.pt-box.alert{border-color:#f59e0b;background:rgba(120,53,15,.35)}
+.otk-verdict{border-radius:6px;padding:6px 7px;font-size:10px;font-weight:700;line-height:1.3}.otk-verdict.ok{background:#064e3b;border:1px solid #10b981}.otk-verdict.red{background:#7f1d1d;border:1px solid #ef4444}.otk-verdict.yellow{background:#78350f;border:1px solid #f59e0b}
+.hud-bottom{position:absolute;bottom:8px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:5px;pointer-events:none;z-index:4}
+.hud-chip{background:rgba(15,23,42,.92);border:1px solid #334155;border-radius:6px;padding:4px 7px;font-size:10px}.hud-chip .lbl{color:#94a3b8;font-size:9px;display:block}.hud-chip .val{font-weight:700}
+
+/* ПРОМЫШЛЕННЫЙ ЦИФРОВОЙ ПУЛЬТ (РУЧНОЙ ВВОД ЧИСЕЛ) */
+.control-panel{width:375px;background:#cbd5e1;color:#0f172a;border-left:2px solid #64748b;display:flex;flex-direction:column;z-index:6}
+.panel-top{background:#1e293b;color:#f8fafc;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;gap:5px}
+.panel-top h2{font-size:11.5px;font-weight:700;letter-spacing:.3px}
+.mode-switch{display:flex;background:#0f172a;border:1px solid #475569;border-radius:5px;overflow:hidden}
+.mode-btn{background:transparent;border:none;color:#94a3b8;padding:4px 8px;font-size:10px;font-weight:800;cursor:pointer}
+.mode-btn.active.auto{background:#16a34a;color:#fff}.mode-btn.active.man{background:#ea580c;color:#fff}
+.reset-btn{background:#2563eb;color:#fff;border:none;border-radius:5px;padding:4px 8px;font-size:10px;font-weight:700;cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:#334155;border-bottom:2px solid #475569}
+.tab-btn{background:transparent;border:none;border-bottom:3px solid transparent;color:#cbd5e1;padding:6px 2px;font-size:10.5px;font-weight:700;cursor:pointer}.tab-btn.active{color:#fff;border-bottom-color:#38bdf8;background:#1e293b}
+.tab-content{flex:1;overflow-y:auto;padding:7px 8px;display:none}.tab-content.active{display:block}
+.hmi-box{background:#e2e8f0;border:1px solid #94a3b8;border-radius:6px;padding:6px 8px;margin-bottom:6px;box-shadow:inset 0 1px 0 #fff}
+.hmi-title{font-size:10.5px;font-weight:800;color:#1e3a8a;text-transform:uppercase;margin-bottom:5px;border-bottom:1px solid #94a3b8;padding-bottom:2px;display:flex;justify-content:space-between}
+.hmi-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;font-size:11px;font-weight:700;color:#0f172a}
+.hmi-row:last-child{margin-bottom:0}
+.hmi-inp-wrap{display:flex;align-items:center;gap:4px}
+.hmi-num{width:76px;background:#ffffff;border:2px solid #334155;border-radius:4px;padding:3px 5px;font-size:12.5px;font-weight:800;font-family:monospace;color:#0f172a;text-align:right}
+.hmi-num:focus{outline:none;border-color:#2563eb;background:#eff6ff}
+.hmi-unit{font-size:10px;font-weight:700;color:#334155;min-width:38px}
+.hmi-grid2{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.hmi-cell{background:#f1f5f9;border:1px solid #94a3b8;border-radius:4px;padding:4px 6px}
+.hmi-cell label{display:block;font-size:9.5px;font-weight:700;color:#334155;margin-bottom:2px}
+.hmi-cell .hmi-num{width:100%}
+.hmi-note{font-size:9.5px;color:#334155;margin-top:3px;line-height:1.25}
+@media(max-width:920px){.workspace{flex-direction:column}.diag-panel{width:calc(100% - 20px);max-height:135px}.otk-modal{width:calc(100% - 20px)}.hud-bottom{display:none}.control-panel{width:100%;height:46%;border-left:none;border-top:2px solid #64748b}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>3D-тренажёр ЛНП • Раскладчик (4,0/2,7 м) → Драфтер → 4 ИПМ (↓↑↓↑) → Каландр → Намотчик</h1>
+    <p>Ввод параметров цифрами с клавиатуры • Жёсткость: температура 3 валов + скорость каландра</p>
+  </div>
+  <div class="cam-bar">
+    <button class="cam-btn active" onclick="setCam('all',this)">Вся линия</button>
+    <button class="cam-btn" onclick="setCam('lapper',this)">Раскладчик</button>
+    <button class="cam-btn" onclick="setCam('drafter',this)">Драфтер</button>
+    <button class="cam-btn" onclick="setCam('ipm',this)">4 ИПМ (↓↑↓↑)</button>
+    <button class="cam-btn" onclick="setCam('calender',this)">Каландр</button>
+    <button class="otk-btn" id="btn-otk-toggle" onclick="toggleOtk()">Виртуальный ОТК</button>
+    <button class="exam-btn" id="btn-exam-mode">Экзамен: сбой</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <div id="canvas-wrap">
+    <div class="diag-panel">
+      <div class="diag-head"><span>Диагностика линии: Вид • Причина • Действие</span><span id="status-badge" class="badge">НОРМА</span></div>
+      <div id="exam-box" style="display:none;"></div>
+      <div id="preset-box">
+        <div style="font-size:9.5px;color:#94a3b8;margin-bottom:4px;font-weight:600;">Быстрые сценарии сбоев:</div>
+        <div class="preset-grid">
+          <button class="p-btn" onclick="applyPreset('fastConv')">1. Быстрый транспортёр (мало слоёв)</button>
+          <button class="p-btn" onclick="applyPreset('slowConv')">2. Медленный транспортёр (гармошка)</button>
+          <button class="p-btn" onclick="applyPreset('edgePause')">3. Пауза у бортов (тяжёлые края)</button>
+          <button class="p-btn" onclick="applyPreset('shrinkDraft')">4. Перетяжка драфтера (усадка)</button>
+          <button class="p-btn" onclick="applyPreset('ipm1Deep')">5. Полосы с 1# ИПМ (↓ &gt;12 мм)</button>
+          <button class="p-btn" onclick="applyPreset('ipm2Deep')">6. Полосы с 2# ИПМ (↑ &gt;12 мм)</button>
+          <button class="p-btn" onclick="applyPreset('calSkew')">7. Перекос зажима каландра (волны)</button>
+          <button class="p-btn" onclick="applyPreset('overheatCal')">8. Перегрев 3 валов (жёсткое полотно)</button>
+        </div>
+      </div>
+      <div id="defect-list"></div>
+    </div>
+
+    <div class="otk-modal" id="otk-modal">
+      <div class="otk-head"><span>Виртуальный ОТК (МР-ПД-07-23)</span><button class="otk-close" onclick="toggleOtk()">✕</button></div>
+      <div class="otk-mat-switch">
+        <button class="mat-btn active" id="mat-tech" onclick="setOtkMat('tech')">Техническое (±10%)</button>
+        <button class="mat-btn" id="mat-visc" onclick="setOtkMat('visc')">Вискозное «В» (±7%)</button>
+      </div>
+      <button class="otk-sample-btn" onclick="takeOtkSample()">✂ Отобрать пробу 10×10 см с намотчика</button>
+      <div id="otk-results"></div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hud-chip"><span class="lbl">Слоёв укладки (4,0/2,7 м)</span><span class="val" id="hud-layers">10,0 сл. (норма)</span></div>
+      <div class="hud-chip"><span class="lbl">Выход линии (каландр)</span><span class="val" id="hud-out">10,5 м/мин</span></div>
+      <div class="hud-chip"><span class="lbl">Плотность прокола</span><span class="val" id="hud-punch">300 прок/см²</span></div>
+      <div class="hud-chip"><span class="lbl">Иглы 4 ИПМ (↓↑↓↑)</span><span class="val" id="hud-needles">Иглы целы</span></div>
+      <div class="hud-chip"><span class="lbl">Прогрев / Темп. 3 валов</span><span class="val" id="hud-gap">Норма • 165/170/160°C</span></div>
+    </div>
+  </div>
+
+  <div class="control-panel">
+    <div class="panel-top">
+      <h2>ПУЛЬТ ОПЕРАТОРА ЛНП</h2>
+      <div class="mode-switch">
+        <button class="mode-btn active auto" id="btn-mode-auto" onclick="setSyncMode('auto')">АВТОМАТ</button>
+        <button class="mode-btn" id="btn-mode-man" onclick="setSyncMode('man')">РУЧНОЙ</button>
+      </div>
+      <button class="reset-btn" onclick="resetParams()">Эталон</button>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="openTab('tab1',this)">1. Укладка</button>
+      <button class="tab-btn" onclick="openTab('tab2',this)">2. Драфтер</button>
+      <button class="tab-btn" onclick="openTab('tab3',this)">3. 4 ИПМ</button>
+      <button class="tab-btn" onclick="openTab('tab4',this)">4. Каландр</button>
+    </div>
+
+    <div id="tab1" class="tab-content active">
+      <div class="hmi-box">
+        <div class="hmi-title"><span>Задание и параметры укладки</span><span id="calc-layers" style="color:#0369a1;">10,0 сл.</span></div>
+        <div class="hmi-row"><span>Плотность полотна (ТК)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="gsm" min="60" max="600" step="5" value="200"><span class="hmi-unit">г/м²</span></div></div>
+        <div class="hmi-row"><span>Скорость раскладчика (макс 50)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="vLap" min="5" max="50" step="0.5" value="30.0"><span class="hmi-unit">м/мин</span></div></div>
+        <div class="hmi-row"><span>Нижний транспортёр (макс 15)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="vConv" min="1" max="15" step="0.1" value="3.0"><span class="hmi-unit">м/мин</span></div></div>
+        <div class="hmi-row"><span>Пауза каретки у бортов</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="pause" min="0" max="1.5" step="0.1" value="0.0"><span class="hmi-unit">сек</span></div></div>
+        <div class="hmi-note">Ширина транспортёра: <b>4,0 м</b> • Выход прочёса: <b>2,7 м</b>. Норма укладки: ~10 слоёв (30,0 / 3,0 м/мин).</div>
+      </div>
+      <div class="hmi-box">
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;cursor:pointer;"><input type="checkbox" id="hardFelt"> Заказ на жёсткий термовойлок («как пластик»)</label>
+      </div>
+    </div>
+
+    <div id="tab2" class="tab-content">
+      <div class="hmi-box">
+        <div class="hmi-title"><span>Скорости 6 секций драфтера</span><span id="v-draftRatio" style="color:#0369a1;">1,20 ×</span></div>
+        <div class="hmi-grid2">
+          <div class="hmi-cell"><label>1# Секция (м/мин)</label><input type="number" class="hmi-num" id="vD1" min="1" max="15" step="0.1" value="3.1"></div>
+          <div class="hmi-cell"><label>2# Секция (м/мин)</label><input type="number" class="hmi-num" id="vD2" min="1" max="15" step="0.1" value="3.2"></div>
+          <div class="hmi-cell"><label>3# Секция (м/мин)</label><input type="number" class="hmi-num" id="vD3" min="1" max="15" step="0.1" value="3.3"></div>
+          <div class="hmi-cell"><label>4# Секция (м/мин)</label><input type="number" class="hmi-num" id="vD4" min="1" max="15" step="0.1" value="3.4"></div>
+          <div class="hmi-cell"><label>5# Секция (м/мин)</label><input type="number" class="hmi-num" id="vD5" min="1" max="15" step="0.1" value="3.5"></div>
+          <div class="hmi-cell"><label>6# Секция (м/мин)</label><input type="number" class="hmi-num" id="vD6" min="1" max="15" step="0.1" value="3.6"></div>
+        </div>
+        <div class="hmi-row" style="margin-top:6px;"><span>Зазор валов драфтера</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="dgap" min="2" max="14" step="0.5" value="6.0"><span class="hmi-unit">мм</span></div></div>
+      </div>
+    </div>
+
+    <div id="tab3" class="tab-content">
+      <div class="hmi-box">
+        <div class="hmi-title"><span>1# ИПМ (↓ Сверху вниз)</span><span>макс 1050 об/м</span></div>
+        <div class="hmi-grid2">
+          <div class="hmi-cell"><label>Выход (м/мин)</label><input type="number" class="hmi-num" id="vOut1" min="1.5" max="15" step="0.1" value="5.2"></div>
+          <div class="hmi-cell"><label>Частота (об/мин)</label><input type="number" class="hmi-num" id="f1" min="200" max="1050" step="10" value="850"></div>
+        </div>
+        <div class="hmi-row" style="margin-top:4px;"><span>Глубина прокола (слом &gt;12,0)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="d1" min="2" max="15" step="0.5" value="8.5"><span class="hmi-unit">мм</span></div></div>
+      </div>
+      <div class="hmi-box">
+        <div class="hmi-title"><span>2# ИПМ (↑ Снизу вверх)</span><span>макс 1050 об/м</span></div>
+        <div class="hmi-grid2">
+          <div class="hmi-cell"><label>Выход (м/мин)</label><input type="number" class="hmi-num" id="vOut2" min="1.5" max="15" step="0.1" value="6.8"></div>
+          <div class="hmi-cell"><label>Частота (об/мин)</label><input type="number" class="hmi-num" id="f2" min="200" max="1050" step="10" value="850"></div>
+        </div>
+        <div class="hmi-row" style="margin-top:4px;"><span>Глубина прокола (слом &gt;12,0)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="d2" min="2" max="15" step="0.5" value="8.0"><span class="hmi-unit">мм</span></div></div>
+      </div>
+      <div class="hmi-box">
+        <div class="hmi-title"><span>3# ИПМ (↓ Сверху вниз)</span><span>макс 1050 об/м</span></div>
+        <div class="hmi-grid2">
+          <div class="hmi-cell"><label>Выход (м/мин)</label><input type="number" class="hmi-num" id="vOut3" min="1.5" max="15" step="0.1" value="8.4"></div>
+          <div class="hmi-cell"><label>Частота (об/мин)</label><input type="number" class="hmi-num" id="f3" min="200" max="1050" step="10" value="750"></div>
+        </div>
+        <div class="hmi-row" style="margin-top:4px;"><span>Глубина прокола (слом &gt;12,0)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="d3" min="2" max="15" step="0.5" value="7.5"><span class="hmi-unit">мм</span></div></div>
+      </div>
+      <div class="hmi-box">
+        <div class="hmi-title"><span>4# ИПМ (↑ Снизу вверх)</span><span>макс 1050 об/м</span></div>
+        <div class="hmi-grid2">
+          <div class="hmi-cell"><label>Выход (м/мин)</label><input type="number" class="hmi-num" id="vOut4" min="1.5" max="15" step="0.1" value="10.0"></div>
+          <div class="hmi-cell"><label>Частота (об/мин)</label><input type="number" class="hmi-num" id="f4" min="200" max="1050" step="10" value="700"></div>
+        </div>
+        <div class="hmi-row" style="margin-top:4px;"><span>Глубина прокола (слом &gt;12,0)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="d4" min="2" max="15" step="0.5" value="7.0"><span class="hmi-unit">мм</span></div></div>
+      </div>
+    </div>
+
+    <div id="tab4" class="tab-content">
+      <div class="hmi-box">
+        <div class="hmi-title"><span>Скорости выхода и намотки</span><span id="heat-idx-lbl" style="color:#0369a1;">Прогрев: 100%</span></div>
+        <div class="hmi-row"><span>Скорость каландра (выход)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="vCal" min="2" max="15" step="0.1" value="10.5"><span class="hmi-unit">м/мин</span></div></div>
+        <div class="hmi-row"><span>Скорость намотчика</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="vWind" min="2" max="15.5" step="0.1" value="10.6"><span class="hmi-unit">м/мин</span></div></div>
+        <div class="hmi-note">Быстрее каландр → меньше время контакта с валами (полотно мягче). Медленнее каландр → сильнее прогрев (полотно жёстче).</div>
+      </div>
+      <div class="hmi-box">
+        <div class="hmi-title"><span>Температура всех 3 валов (до 240 °C)</span></div>
+        <div class="hmi-row"><span>Вал №1 (верхний ↺)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="tempRoll1" min="80" max="240" step="5" value="165"><span class="hmi-unit">°C</span></div></div>
+        <div class="hmi-row"><span>Вал №2 (средний ↻)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="tempRoll2" min="80" max="240" step="5" value="170"><span class="hmi-unit">°C</span></div></div>
+        <div class="hmi-row"><span>Вал №3 (нижний ↺)</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="tempRoll3" min="80" max="240" step="5" value="160"><span class="hmi-unit">°C</span></div></div>
+        <div class="hmi-note">Жёсткость/мягкость регулируется <b>температурой всех 3 валов</b> и <b>скоростью каландра</b>.</div>
+      </div>
+      <div class="hmi-box">
+        <div class="hmi-title"><span>Регулировка зазора валов</span></div>
+        <div class="hmi-grid2">
+          <div class="hmi-cell"><label>Зажим Левый (+Z, мм)</label><input type="number" class="hmi-num" id="gl" min="0.8" max="5.0" step="0.1" value="2.2"></div>
+          <div class="hmi-cell"><label>Зажим Правый (−Z, мм)</label><input type="number" class="hmi-num" id="gr" min="0.8" max="5.0" step="0.1" value="2.2"></div>
+        </div>
+        <div class="hmi-row" style="margin-top:4px;"><span>Сдвиг среднего Вала №2</span><div class="hmi-inp-wrap"><input type="number" class="hmi-num" id="mshift" min="-15" max="15" step="1" value="0"><span class="hmi-unit">мм</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const wrap = document.getElementById('canvas-wrap');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1120);
+scene.fog = new THREE.Fog(0x0b1120, 42, 95);
+
+const camera = new THREE.PerspectiveCamera(42, Math.max(1, wrap.clientWidth) / Math.max(1, wrap.clientHeight), 0.1, 120);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+wrap.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.82));
+const dL = new THREE.DirectionalLight(0xffffff, 0.85); dL.position.set(12, 24, 18); scene.add(dL);
+const bL = new THREE.DirectionalLight(0x93c5fd, 0.35); bL.position.set(-14, 12, -16); scene.add(bL);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(62, 28), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -1.6; scene.add(floor);
+const grid = new THREE.GridHelper(56, 56, 0x1e293b, 0x172033); grid.position.y = -1.59; scene.add(grid);
+
+const matFrame = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.25, roughness: 0.42 });
+const matDark = new THREE.MeshStandardMaterial({ color: 0xdbeafe, metalness: 0.3, roughness: 0.45 });
+const matChrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.82, roughness: 0.22 });
+const matYellow = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+const heavyEdgeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.85 });
+const shrinkGlowMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.9 });
+
+function makeDisplayTex(text, alertMode) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = alertMode ? '#7f1d1d' : '#020617'; ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = alertMode ? '#ef4444' : '#38bdf8'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, 248, 56);
+  ctx.fillStyle = alertMode ? '#fca5a5' : '#38bdf8'; ctx.font = 'bold 24px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 33);
+  return new THREE.CanvasTexture(c);
+}
+
+function makeRollCapTex() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#64748b'; ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(64, 64, 58, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(64, 10); ctx.lineTo(64, 118); ctx.moveTo(10, 64); ctx.lineTo(118, 64); ctx.stroke();
+  ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(64, 64, 14, 0, Math.PI * 2); ctx.fill();
+  return new THREE.CanvasTexture(c);
+}
+const rollCapMat = new THREE.MeshBasicMaterial({ map: makeRollCapTex() });
+
+function makeFiberTex(mode) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fb923c'; ctx.fillRect(0, 0, 512, 256);
+  if (mode === 'lap' || mode === 'web') {
+    for (let x = -256; x < 768; x += 64) {
+      ctx.fillStyle = 'rgba(255,237,213,0.26)';
+      ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x+36,0); ctx.lineTo(x+116,256); ctx.lineTo(x+80,256); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(194,65,12,0.18)';
+      ctx.beginPath(); ctx.moveTo(x+64,0); ctx.lineTo(x+98,0); ctx.lineTo(x+18,256); ctx.lineTo(x-16,256); ctx.closePath(); ctx.fill();
+    }
+  }
+  for (let i = 0; i < 500; i++) {
+    const fx = (i * 73) % 512, fy = (i * 137) % 256, ang = ((i * 29) % 100) * 0.0628;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,247,237,0.38)' : 'rgba(154,52,18,0.22)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + Math.cos(ang)*26, fy + Math.sin(ang)*18); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; return tex;
+}
+const lapTex = makeFiberTex('lap'); lapTex.repeat.set(3.5, 1.5);
+const draftTex = makeFiberTex('web'); draftTex.repeat.set(5.5, 1.5);
+const punchedTex = makeFiberTex('punched'); punchedTex.repeat.set(2.5, 1.5);
+
+// 1. РАСКЛАДЧИК (Ширина 4,0 м / прочёс 2,7 м)
+const lapperGroup = new THREE.Group(); lapperGroup.position.set(-15.5, 0, 0); scene.add(lapperGroup);
+[[-1.6,-2.25],[1.6,-2.25],[-1.6,2.25],[1.6,2.25]].forEach(([px,pz]) => {
+  const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.3, 0.18), matFrame); col.position.set(px, 0.05, pz); lapperGroup.add(col);
+});
+[-0.65, 0.65].forEach(bx => { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 4.7), matChrome); rail.position.set(bx, 1.55, 0); lapperGroup.add(rail); });
+const carriage = new THREE.Group(); carriage.position.set(0, 1.05, 0); lapperGroup.add(carriage);
+[-0.75, 0.75].forEach(cx => { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.46, 0.72), matYellow); pl.position.x = cx; carriage.add(pl); });
+const lapRollGeo = new THREE.CylinderGeometry(0.13, 0.13, 2.75, 16); lapRollGeo.rotateZ(Math.PI / 2);
+const lapRoll1 = new THREE.Mesh(lapRollGeo, matChrome); lapRoll1.position.set(0, -0.05, -0.20);
+const lapRoll2 = new THREE.Mesh(lapRollGeo, matChrome); lapRoll2.position.set(0, -0.05, 0.20);
+carriage.add(lapRoll1, lapRoll2);
+const webDrop = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.92), new THREE.MeshStandardMaterial({ map: lapTex, color: 0xffedd5, roughness: 0.85, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
+webDrop.position.set(0, -0.46, 0); carriage.add(webDrop);
+
+const convTable = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.22, 4.3), matFrame); convTable.position.set(0.8, -0.22, 0); lapperGroup.add(convTable);
+const convBelt = new THREE.Mesh(new THREE.BoxGeometry(4.95, 0.06, 4.0), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })); convBelt.position.set(0.8, -0.08, 0); lapperGroup.add(convBelt);
+const lapBedGeo = new THREE.BoxGeometry(5.0, 0.24, 3.8, 56, 1, 14);
+const lapBedBasePos = Float32Array.from(lapBedGeo.attributes.position.array);
+const lapBedMat = new THREE.MeshStandardMaterial({ map: lapTex, color: 0xffffff, roughness: 0.82, transparent: true, opacity: 0.96 });
+const lapBedMesh = new THREE.Mesh(lapBedGeo, lapBedMat); lapBedMesh.position.set(0.8, 0.07, 0); lapperGroup.add(lapBedMesh);
+
+const lapHeavyEdges = new THREE.Group();
+[-1.76, 1.76].forEach(ez => { const bar = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.14, 0.28), heavyEdgeMat); bar.position.set(0.8, 0.16, ez); lapHeavyEdges.add(bar); });
+lapHeavyEdges.visible = false; lapperGroup.add(lapHeavyEdges);
+const centerFold = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 4.9, 12), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.65 }));
+centerFold.rotation.z = Math.PI / 2; centerFold.scale.set(1, 0.65, 1.5); centerFold.position.set(0.8, 0.16, 0); centerFold.visible = false; lapperGroup.add(centerFold);
+
+// 2. ДРАФТЕР (6 СЕКЦИЙ)
+const drafterGroup = new THREE.Group(); drafterGroup.position.set(-8.2, 0, 0); scene.add(drafterGroup);
+const draftFrame = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.55, 4.1), matFrame); draftFrame.position.y = -0.82; drafterGroup.add(draftFrame);
+[-1.95, 1.95].forEach(sz => { const sb = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.85, 0.14), matDark); sb.position.set(0, 0.35, sz); drafterGroup.add(sb); });
+const draftBotRolls = [], draftTopRolls = [];
+const dRollGeo = new THREE.CylinderGeometry(0.17, 0.17, 3.8, 16); dRollGeo.rotateX(Math.PI / 2);
+const dCapGeo = new THREE.CircleGeometry(0.165, 14);
+for (let s = 0; s < 7; s++) {
+  const rx = -2.1 + s * 0.7;
+  const bRoll = new THREE.Mesh(dRollGeo, matChrome); bRoll.position.set(rx, 0.05, 0);
+  const bCap = new THREE.Mesh(dCapGeo, rollCapMat); bCap.position.z = 1.91; bRoll.add(bCap); drafterGroup.add(bRoll); draftBotRolls.push(bRoll);
+  const tRoll = new THREE.Mesh(dRollGeo, matYellow); tRoll.position.set(rx, 0.52, 0);
+  const tCap = new THREE.Mesh(dCapGeo, rollCapMat); tCap.position.z = 1.91; tRoll.add(tCap); drafterGroup.add(tRoll); draftTopRolls.push(tRoll);
+}
+const bridgeGeo = new THREE.BoxGeometry(7.65, 1.0, 3.0, 56, 1, 14);
+const bridgeBasePos = Float32Array.from(bridgeGeo.attributes.position.array);
+const bridgeMat = new THREE.MeshStandardMaterial({ map: draftTex, color: 0xffffff, roughness: 0.75, transparent: true, opacity: 0.96 });
+const bridgeWeb = new THREE.Mesh(bridgeGeo, bridgeMat); bridgeWeb.position.set(-8.4, 0.26, 0); scene.add(bridgeWeb);
+
+const nomWidthGuides = new THREE.Group();
+[-1.50, 1.50].forEach(nz => { const gln = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.025, 0.04), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })); gln.position.set(-8.2, 0.36, nz); nomWidthGuides.add(gln); });
+nomWidthGuides.visible = false; scene.add(nomWidthGuides);
+const bridgeShrinkGlow = new THREE.Group();
+[-1.0, 1.0].forEach(dir => { const glow = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 0.12), shrinkGlowMat); glow.position.set(-8.2, 0.27, dir * 1.44); bridgeShrinkGlow.add(glow); });
+bridgeShrinkGlow.visible = false; scene.add(bridgeShrinkGlow);
+const bridgeHeavyEdges = new THREE.Group();
+[-1.0, 1.0].forEach(dir => { const bar = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.10, 0.25), heavyEdgeMat); bar.position.set(-8.4, 0.34, dir * 1.36); bridgeHeavyEdges.add(bar); });
+bridgeHeavyEdges.visible = false; scene.add(bridgeHeavyEdges);
+
+function updateContinuousWebShape(layerRatio, pauseSec, draftVal) {
+  const lPos = lapBedGeo.attributes.position;
+  for (let i = 0; i < lPos.count; i++) {
+    const bx = lapBedBasePos[i * 3], by = lapBedBasePos[i * 3 + 1], bz = lapBedBasePos[i * 3 + 2];
+    const edgeThick = 1 + pauseSec * 0.65 * Math.pow(Math.abs(bz) / 1.9, 2.4);
+    const speedThick = layerRatio > 1.35 ? 1.35 : (layerRatio < 0.75 ? 0.62 : Math.max(0.75, Math.min(1.25, layerRatio)));
+    const waveY = layerRatio > 1.35 ? Math.sin((bx + 2.5) * 4.5) * 0.045 : 0;
+    lPos.setY(i, by * speedThick * edgeThick + waveY);
+  }
+  lPos.needsUpdate = true; lapBedGeo.computeVertexNormals();
+  lapBedMat.opacity = layerRatio < 0.75 ? 0.68 : 0.96;
+
+  const bPos = bridgeGeo.attributes.position;
+  const widthScale = Math.max(0.80, 1 - (draftVal - 1.2) * 0.24);
+  for (let i = 0; i < bPos.count; i++) {
+    const bx = bridgeBasePos[i * 3], by = bridgeBasePos[i * 3 + 1], bz = bridgeBasePos[i * 3 + 2];
+    const u = (bx + 3.825) / 7.65;
+    const startH = layerRatio > 1.35 ? 0.30 : (layerRatio < 0.75 ? 0.16 : 0.24);
+    const endH = 0.13 / Math.pow(draftVal / 1.2, 0.35);
+    const edgeThick = 1 + pauseSec * 0.50 * Math.pow(Math.abs(bz) / 1.5, 2.4) * (1 - u * 0.4);
+    bPos.setY(i, -0.06 * Math.max(0, 1 - u * 3.5) + by * (startH * (1 - u) + endH * u) * edgeThick);
+    bPos.setZ(i, bz * (1.26 * (1 - u) + widthScale * u));
+  }
+  bPos.needsUpdate = true; bridgeGeo.computeVertexNormals();
+  bridgeMat.opacity = (layerRatio < 0.75 || draftVal > 1.55) ? 0.72 : 0.96;
+}
+
+// 3. ЧЕТЫРЕ ИПМ (1# ↓ сверху, 2# ↑ снизу, 3# ↓ сверху, 4# ↑ снизу)
+const ipmX = [-3.0, 0.5, 4.0, 7.5], ipmDirs = [-1, 1, -1, 1];
+const ipmHeads = [], ipmBrokenGroups = [], ipmDisplays = [], ipmWindows = [];
+const ipmSegWebs = [], ipmDelamTopWebs = [], ipmStripeLines = [], ipmEdgeBeads = [], ipmShrinkBeads = [], ipmCenterFolds = [];
+
+ipmX.forEach((xPos, idx) => {
+  const dir = ipmDirs[idx], g = new THREE.Group(); g.position.set(xPos, 0, 0); scene.add(g);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.65, 3.9), matFrame); base.position.y = -0.78; g.add(base);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.35, 3.9), matFrame); roof.position.y = 1.62; g.add(roof);
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.25, 0.2), matDark); backWall.position.set(0, 0.45, -1.85); g.add(backWall);
+  [-1.18, 1.18].forEach(sx => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.25, 3.9), matDark); post.position.set(sx, 0.45, 0); g.add(post);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 3.6), matYellow); guard.position.set(sx, 0.56, 0); g.add(guard);
+  });
+  const win = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.95, 0.05), new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, roughness: 0.1 }));
+  win.position.set(0, 0.48, 1.92); g.add(win); ipmWindows.push(win);
+  const disp = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.34), new THREE.MeshBasicMaterial({ map: makeDisplayTex('850 об/м', false) }));
+  disp.position.set(0, 1.45, 1.96); g.add(disp); ipmDisplays.push(disp);
+
+  const headGroup = new THREE.Group();
+  headGroup.add(new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.18, 3.1), matChrome));
+  const needleGeo = new THREE.CylinderGeometry(0.016, 0.008, 0.48, 6);
+  for (let nx = -0.65; nx <= 0.65; nx += 0.32) for (let nz = -1.25; nz <= 1.25; nz += 0.35) {
+    const nd = new THREE.Mesh(needleGeo, matChrome); nd.position.set(nx, dir === -1 ? -0.28 : 0.28, nz); headGroup.add(nd);
+  }
+  headGroup.position.y = dir === -1 ? 0.88 : -0.36; g.add(headGroup); ipmHeads.push(headGroup);
+
+  const brkGroup = new THREE.Group();
+  [-0.55, 0.42].forEach(bz => {
+    const bnd = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    bnd.position.set(0.1, dir === -1 ? -0.25 : 0.25, bz); bnd.rotation.z = 0.32; brkGroup.add(bnd);
+  });
+  brkGroup.visible = false; headGroup.add(brkGroup); ipmBrokenGroups.push(brkGroup);
+
+  const segLen = idx < 3 ? 3.5 : 3.2, segCenterX = (xPos - 1.6) + segLen / 2;
+  const segWeb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.13, 3.0), new THREE.MeshStandardMaterial({ map: punchedTex, color: 0xffffff, roughness: 0.65 }));
+  segWeb.position.set(segCenterX, 0.26, 0); scene.add(segWeb); ipmSegWebs.push(segWeb);
+
+  const delamWeb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.05, 2.98), new THREE.MeshStandardMaterial({ map: punchedTex, color: 0xffedd5, roughness: 0.8 }));
+  delamWeb.position.set(segCenterX, 0.37, 0); delamWeb.visible = false; scene.add(delamWeb); ipmDelamTopWebs.push(delamWeb);
+
+  const edgeGrp = new THREE.Group();
+  [-1.36, 1.36].forEach(ez => { const eb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.08, 0.28), heavyEdgeMat); eb.position.set(segCenterX, 0.34, ez); edgeGrp.add(eb); });
+  edgeGrp.visible = false; scene.add(edgeGrp); ipmEdgeBeads.push(edgeGrp);
+
+  const shrinkGrp = new THREE.Group();
+  [-1.47, 1.47].forEach(sz => { const sb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.15, 0.08), shrinkGlowMat); sb.position.set(segCenterX, 0.26, sz); shrinkGrp.add(sb); });
+  shrinkGrp.visible = false; scene.add(shrinkGrp); ipmShrinkBeads.push(shrinkGrp);
+
+  const cFold = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.05, 0.22), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.6 }));
+  cFold.position.set(segCenterX, 0.34, 0); cFold.visible = false; scene.add(cFold); ipmCenterFolds.push(cFold);
+
+  const stripeGrp = new THREE.Group();
+  [-0.55, 0.42].forEach(sz => { const st = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.018, 0.085), new THREE.MeshBasicMaterial({ color: 0xdc2626 })); st.position.set(segCenterX, 0.335, sz); stripeGrp.add(st); });
+  stripeGrp.visible = false; scene.add(stripeGrp); ipmStripeLines.push(stripeGrp);
+});
+
+// 4. КАЛАНДР + НАМОТЧИК
+const calGroup = new THREE.Group(); calGroup.position.set(11.8, 0, 0); scene.add(calGroup);
+const calBase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 4.1), matFrame); calBase.position.y = -1.48; calGroup.add(calBase);
+[-1.92, 1.92].forEach(sz => {
+  const cL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.9, 0.18), matDark); cL.position.set(-0.48, 0.58, sz);
+  const cR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.9, 0.18), matDark); cR.position.set(0.48, 0.58, sz);
+  const tT = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.20, 0.22), matFrame); tT.position.set(0, 2.52, sz);
+  calGroup.add(cL, cR, tT);
+});
+const rollGeo = new THREE.CylinderGeometry(0.52, 0.52, 3.55, 32); rollGeo.rotateX(Math.PI / 2);
+const capGeo = new THREE.CircleGeometry(0.50, 28);
+const rollMats = [0,1,2].map(() => new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.72, roughness: 0.28 }));
+const roll1 = new THREE.Mesh(rollGeo, rollMats[0]), roll2 = new THREE.Mesh(rollGeo, rollMats[1]), roll3 = new THREE.Mesh(rollGeo, rollMats[2]);
+[roll1, roll2, roll3].forEach(r => {
+  const fCap = new THREE.Mesh(capGeo, rollCapMat); fCap.position.z = 1.785;
+  const bCap = new THREE.Mesh(capGeo, rollCapMat); bCap.position.z = -1.785; bCap.rotation.y = Math.PI;
+  r.add(fCap, bCap);
+});
+roll1.position.set(0, 1.66, 0); roll2.position.set(0, 0.56, 0); roll3.position.set(0, -0.54, 0);
+calGroup.add(roll1, roll2, roll3);
+
+function makeRotArrow(ccw) {
+  const g = new THREE.Group(); const r = 0.30, startA = ccw ? 0.35 : Math.PI - 0.35, lenA = Math.PI * 1.15;
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(r, 0.024, 8, 22, lenA), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  if (ccw) arc.rotation.z = startA; else { arc.scale.x = -1; arc.rotation.z = -startA; }
+  g.add(arc);
+  const endAngle = ccw ? (startA + lenA) : (Math.PI - startA - lenA);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.17, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  cone.position.set(r * Math.cos(endAngle), r * Math.sin(endAngle), 0);
+  cone.rotation.z = Math.atan2(ccw ? Math.cos(endAngle) : -Math.cos(endAngle), ccw ? -Math.sin(endAngle) : Math.sin(endAngle)) - Math.PI / 2;
+  g.add(cone); return g;
+}
+const arr1 = makeRotArrow(true); arr1.position.set(0, 1.66, 2.08); calGroup.add(arr1);
+const arr2 = makeRotArrow(false); arr2.position.set(0, 0.56, 2.08); calGroup.add(arr2);
+const arr3 = makeRotArrow(true); arr3.position.set(0, -0.54, 2.08); calGroup.add(arr3);
+
+const calWebMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55, side: THREE.DoubleSide });
+const calStripeMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, side: THREE.DoubleSide });
+let calWebMesh = null, calOverlayMeshes = [];
+
+const winderGroup = new THREE.Group(); winderGroup.position.set(16.0, -0.35, 0); scene.add(winderGroup);
+const winderStand = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 3.8), matFrame); winderStand.position.y = -0.15; winderGroup.add(winderStand);
+[-1.78, 1.78].forEach(sz => { const bp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.35, 0.16), matDark); bp.position.set(0, 0.35, sz); winderGroup.add(bp); });
+const shaftGeo = new THREE.CylinderGeometry(0.14, 0.14, 3.72, 14); shaftGeo.rotateX(Math.PI / 2);
+const winderShaft = new THREE.Mesh(shaftGeo, matChrome); winderShaft.position.set(0, 0.35, 0); winderGroup.add(winderShaft);
+const winderRoll = new THREE.Group(); winderRoll.position.set(0, 0.35, 0); winderGroup.add(winderRoll);
+const coreGeo = new THREE.CylinderGeometry(0.24, 0.24, 3.22, 16); coreGeo.rotateX(Math.PI / 2);
+winderRoll.add(new THREE.Mesh(coreGeo, matDark));
+const winderGeo = new THREE.CylinderGeometry(0.88, 0.88, 3.0, 42, 20, false); winderGeo.rotateX(Math.PI / 2);
+const winderBasePos = Float32Array.from(winderGeo.attributes.position.array);
+winderRoll.add(new THREE.Mesh(winderGeo, new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 })));
+const winderCap = new THREE.Mesh(new THREE.CircleGeometry(0.85, 28), rollCapMat); winderCap.position.z = 1.51; winderRoll.add(winderCap);
+
+const winderStripeRings = [], winderHeavyRings = [], winderShrinkRings = [];
+[-0.55, 0.42].forEach(rz => {
+  const rGeo = new THREE.CylinderGeometry(0.892, 0.892, 0.085, 28, 1, true); rGeo.rotateX(Math.PI / 2);
+  const ring = new THREE.Mesh(rGeo, calStripeMat); ring.position.z = rz; ring.visible = false; winderRoll.add(ring); winderStripeRings.push(ring);
+});
+[-1.36, 1.36].forEach(rz => {
+  const hGeo = new THREE.CylinderGeometry(0.896, 0.896, 0.24, 28, 1, true); hGeo.rotateX(Math.PI / 2);
+  const hRing = new THREE.Mesh(hGeo, heavyEdgeMat); hRing.position.z = rz; hRing.visible = false; winderRoll.add(hRing); winderHeavyRings.push(hRing);
+  const sGeo = new THREE.CylinderGeometry(0.899, 0.899, 0.08, 28, 1, true); sGeo.rotateX(Math.PI / 2);
+  const sRing = new THREE.Mesh(sGeo, shrinkGlowMat); sRing.position.z = rz * 1.07; sRing.visible = false; winderRoll.add(sRing); winderShrinkRings.push(sRing);
+});
+
+function updateWinderWaves(gapDiff, widthScale, thermalShrink) {
+  const finalScaleZ = widthScale * (1 - thermalShrink), pos = winderGeo.attributes.position;
+  const skewAmt = Math.abs(gapDiff) > 0.15 ? gapDiff : 0, skewSign = Math.sign(skewAmt);
+  for (let i = 0; i < pos.count; i++) {
+    const bx = winderBasePos[i * 3], by = winderBasePos[i * 3 + 1], bz = winderBasePos[i * 3 + 2];
+    const r = Math.hypot(bx, by), theta = Math.atan2(by, bx), zNorm = bz / 1.5;
+    let radialFactor = 1.0;
+    if (r > 0.25 && Math.abs(skewAmt) > 0.15) {
+      const sideWeight = Math.max(0, (zNorm * skewSign + 0.35) / 1.35);
+      radialFactor = 1.0 + 0.045 * Math.abs(skewAmt) * Math.pow(sideWeight, 1.4) + Math.sin(theta * 6 + zNorm * 7) * 0.055 * Math.abs(skewAmt) * sideWeight;
+    }
+    pos.setX(i, bx * radialFactor); pos.setY(i, by * radialFactor); pos.setZ(i, bz * finalScaleZ);
+  }
+  pos.needsUpdate = true; winderGeo.computeVertexNormals(); winderCap.position.z = 1.505 * finalScaleZ;
+}
+
+function buildRibbonAlongCurve(curve, segs, zCenterOffset, halfW, thick, gl, gr, extraShrinkEnd, isMainWeb) {
+  const wSegs = isMainWeb ? 12 : 1, positions = [], indices = [], gapDiff = gl - gr, skewSign = Math.sign(gapDiff);
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs, p = curve.getPoint(u), t = curve.getTangent(u);
+    const n = new THREE.Vector3(-t.y, t.x, 0).normalize();
+    const curHalfW = halfW * (1 - extraShrinkEnd * u);
+    const exitWaveGain = (Math.abs(gapDiff) > 0.15 && u > 0.62) ? Math.sin(((u - 0.62) / 0.38) * Math.PI) * Math.abs(gapDiff) : 0;
+    for (let j = 0; j <= wSegs; j++) {
+      const s = (j / wSegs) * 2 - 1;
+      const zLocal = p.z + (zCenterOffset + s * curHalfW) * (1 - extraShrinkEnd * u);
+      const sideSlack = skewSign !== 0 ? Math.max(0, ((zLocal / 1.5) * skewSign + 0.3) / 1.3) : 0;
+      const skewTilt = gapDiff * 0.012 * u * s;
+      const waveY = exitWaveGain * sideSlack * 0.095 * Math.sin(u * 42 + s * 4.5);
+      positions.push(p.x + n.x * thick, p.y + n.y * thick + skewTilt + waveY, zLocal);
+      positions.push(p.x - n.x * thick, p.y - n.y * thick + skewTilt + waveY, zLocal);
+    }
+    if (i < segs) {
+      const rowStride = (wSegs + 1) * 2;
+      for (let j = 0; j < wSegs; j++) {
+        const aTop = i * rowStride + j * 2, aBot = aTop + 1, bTop = aTop + 2, bBot = aTop + 3;
+        const cTop = (i + 1) * rowStride + j * 2, cBot = cTop + 1, dTop = cTop + 2, dBot = cTop + 3;
+        indices.push(aTop, cTop, bTop, bTop, cTop, dTop, aBot, bBot, cBot, bBot, dBot, cBot);
+        if (j === 0) indices.push(aTop, aBot, cTop, aBot, cBot, cTop);
+        if (j === wSegs - 1) indices.push(bTop, dTop, bBot, bBot, dTop, dBot);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices); geo.computeVertexNormals(); return geo;
+}
+
+function rebuildCalenderWeb(gl, gr, mshift, matColor, gloss, widthScale, hasStripes, hasHeavyEdges, hasShrink, thermalShrink) {
+  if (calWebMesh) { scene.remove(calWebMesh); calWebMesh.geometry.dispose(); }
+  calOverlayMeshes.forEach(m => { scene.remove(m); m.geometry.dispose(); });
+  calOverlayMeshes = [];
+  const avgGap = (gl + gr) * 0.5, gapOffset = (avgGap - 2.2) * 0.03;
+  const y2 = 0.56, y3 = -0.54 - gapOffset, mx = 11.8 + mshift * 0.025, rArc = 0.55;
+  const pts = [new THREE.Vector3(9.1, 0.26, 0), new THREE.Vector3(10.3, 0.72, 0), new THREE.Vector3(11.25, 1.06, 0)];
+  for (let k = 0; k <= 12; k++) { const ang = (Math.PI / 2) - (k / 12) * Math.PI; pts.push(new THREE.Vector3(mx + rArc * Math.cos(ang), y2 + rArc * Math.sin(ang), 0)); }
+  for (let k = 1; k <= 12; k++) { const ang = (Math.PI / 2) + (k / 12) * Math.PI; pts.push(new THREE.Vector3(11.8 + rArc * Math.cos(ang), y3 + rArc * Math.sin(ang), 0)); }
+  pts.push(new THREE.Vector3(13.8, -1.02, 0), new THREE.Vector3(16.0, -0.88, 0));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.2);
+  const segs = 90, wHalf = 1.50 * widthScale, thick = 0.042 * (avgGap / 2.2);
+  calWebMat.color.setHex(matColor); calWebMat.roughness = gloss ? 0.15 : 0.62;
+  calWebMesh = new THREE.Mesh(buildRibbonAlongCurve(curve, segs, 0, wHalf, thick, gl, gr, thermalShrink, true), calWebMat);
+  scene.add(calWebMesh);
+
+  if (hasStripes) [-0.55 * widthScale, 0.42 * widthScale].forEach(sz => {
+    const m = new THREE.Mesh(buildRibbonAlongCurve(curve, segs, sz, 0.042, thick + 0.007, gl, gr, thermalShrink, false), calStripeMat);
+    scene.add(m); calOverlayMeshes.push(m);
+  });
+  if (hasHeavyEdges) [-1.36 * widthScale, 1.36 * widthScale].forEach(ez => {
+    const m = new THREE.Mesh(buildRibbonAlongCurve(curve, segs, ez, 0.13, thick + 0.016, gl, gr, thermalShrink, false), heavyEdgeMat);
+    scene.add(m); calOverlayMeshes.push(m);
+  });
+  if (hasShrink) [-1.47 * widthScale, 1.47 * widthScale].forEach(sz => {
+    const m = new THREE.Mesh(buildRibbonAlongCurve(curve, segs, sz, 0.045, thick + 0.012, gl, gr, thermalShrink, false), shrinkGlowMat);
+    scene.add(m); calOverlayMeshes.push(m);
+  });
+}
+
+// КАМЕРА
+let camTarget = new THREE.Vector3(0, 0.2, 0), camDist = 27, camTheta = 0.35, camPhi = 1.15;
+let targetGoal = camTarget.clone(), distGoal = camDist, thetaGoal = camTheta, phiGoal = camPhi;
+let isDrag = false, prevX = 0, prevY = 0;
+
+function updateCamPos() {
+  camTarget.lerp(targetGoal, 0.12); camDist += (distGoal - camDist) * 0.12;
+  camTheta += (thetaGoal - camTheta) * 0.12; camPhi += (phiGoal - camPhi) * 0.12;
+  camera.position.set(camTarget.x + camDist * Math.sin(camPhi) * Math.sin(camTheta), camTarget.y + camDist * Math.cos(camPhi), camTarget.z + camDist * Math.sin(camPhi) * Math.cos(camTheta));
+  camera.lookAt(camTarget);
+}
+wrap.addEventListener('mousedown', e => { isDrag = true; prevX = e.clientX; prevY = e.clientY; });
+window.addEventListener('mouseup', () => { isDrag = false; });
+window.addEventListener('mousemove', e => { if (!isDrag) return; thetaGoal -= (e.clientX - prevX) * 0.007; phiGoal = Math.max(0.25, Math.min(1.48, phiGoal - (e.clientY - prevY) * 0.007)); prevX = e.clientX; prevY = e.clientY; });
+wrap.addEventListener('wheel', e => { e.preventDefault(); distGoal = Math.max(7, Math.min(42, distGoal + e.deltaY * 0.015)); }, { passive: false });
+wrap.addEventListener('touchstart', e => { if (e.touches.length === 1) { isDrag = true; prevX = e.touches[0].clientX; prevY = e.touches[0].clientY; } }, { passive: true });
+wrap.addEventListener('touchend', () => { isDrag = false; });
+wrap.addEventListener('touchmove', e => { if (!isDrag || e.touches.length !== 1) return; thetaGoal -= (e.touches[0].clientX - prevX) * 0.008; phiGoal = Math.max(0.25, Math.min(1.48, phiGoal - (e.touches[0].clientY - prevY) * 0.008)); prevX = e.touches[0].clientX; prevY = e.touches[0].clientY; }, { passive: true });
+
+window.setCam = function(mode, btn) {
+  document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  if (mode === 'all') { targetGoal.set(0, 0.2, 0); distGoal = 27; thetaGoal = 0.32; phiGoal = 1.15; }
+  if (mode === 'lapper') { targetGoal.set(-14.2, 0.4, 0); distGoal = 10.5; thetaGoal = 0.55; phiGoal = 1.05; }
+  if (mode === 'drafter') { targetGoal.set(-8.8, 0.3, 0); distGoal = 10.5; thetaGoal = 0.25; phiGoal = 1.12; }
+  if (mode === 'ipm') { targetGoal.set(2.2, 0.5, 0); distGoal = 14.5; thetaGoal = 0.15; phiGoal = 1.25; }
+  if (mode === 'calender') { targetGoal.set(13.8, 0.15, 0); distGoal = 9.0; thetaGoal = 0.35; phiGoal = 1.18; }
+};
+window.openTab = function(id, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active'); document.getElementById(id).classList.add('active');
+};
+
+// РЕЖИМ СИНХРОНИЗАЦИИ СКОРОСТЕЙ: АВТОМАТ / РУЧНОЙ
+let syncMode = 'auto';
+const speedKeys = ['vLap','vConv','vD1','vD2','vD3','vD4','vD5','vD6','vOut1','vOut2','vOut3','vOut4','vCal','vWind'];
+const speedLimits = { vLap:[5,50], vConv:[1,15], vD1:[1,15], vD2:[1,15], vD3:[1,15], vD4:[1,15], vD5:[1,15], vD6:[1,15], vOut1:[1.5,15], vOut2:[1.5,15], vOut3:[1.5,15], vOut4:[1.5,15], vCal:[2,15], vWind:[2,15.5] };
+let prevSpeeds = { vLap:30.0, vConv:3.0, vD1:3.1, vD2:3.2, vD3:3.3, vD4:3.4, vD5:3.5, vD6:3.6, vOut1:5.2, vOut2:6.8, vOut3:8.4, vOut4:10.0, vCal:10.5, vWind:10.6 };
+
+window.setSyncMode = function(mode) {
+  syncMode = mode;
+  document.getElementById('btn-mode-auto').className = 'mode-btn' + (mode === 'auto' ? ' active auto' : '');
+  document.getElementById('btn-mode-man').className = 'mode-btn' + (mode === 'man' ? ' active man' : '');
+  speedKeys.forEach(k => prevSpeeds[k] = parseFloat(document.getElementById(k).value) || prevSpeeds[k]);
+};
+
+function onSpeedChange(changedKey) {
+  let newVal = parseFloat(document.getElementById(changedKey).value);
+  if (isNaN(newVal)) return;
+  const [cMin, cMax] = speedLimits[changedKey];
+  newVal = Math.max(cMin, Math.min(cMax, newVal));
+  const oldVal = prevSpeeds[changedKey] || newVal;
+  if (syncMode === 'auto' && oldVal > 0) {
+    const ratio = newVal / oldVal;
+    const startIdx = speedKeys.indexOf(changedKey);
+    for (let i = startIdx + 1; i < speedKeys.length; i++) {
+      const k = speedKeys[i], [mn, mx] = speedLimits[k];
+      document.getElementById(k).value = Math.max(mn, Math.min(mx, parseFloat((prevSpeeds[k] * ratio).toFixed(1))));
+    }
+  }
+  speedKeys.forEach(k => { const v = parseFloat(document.getElementById(k).value); if (!isNaN(v)) prevSpeeds[k] = v; });
+  updateSimulation();
+}
+
+const allIds = ['gsm','vLap','vConv','pause','vD1','vD2','vD3','vD4','vD5','vD6','dgap','vOut1','f1','d1','vOut2','f2','d2','vOut3','f3','d3','vOut4','f4','d4','vCal','vWind','tempRoll1','tempRoll2','tempRoll3','gl','gr','mshift'];
+function getP() {
+  const p = { hardFelt: document.getElementById('hardFelt').checked };
+  allIds.forEach(k => {
+    const v = parseFloat(document.getElementById(k).value);
+    p[k] = isNaN(v) ? (prevSpeeds[k] || 0) : v;
+  });
+  return p;
+}
+
+window.resetParams = function() {
+  const def = { gsm:200, vLap:30.0, vConv:3.0, pause:0, vD1:3.1, vD2:3.2, vD3:3.3, vD4:3.4, vD5:3.5, vD6:3.6, dgap:6.0, vOut1:5.2, f1:850, d1:8.5, vOut2:6.8, f2:850, d2:8.0, vOut3:8.4, f3:750, d3:7.5, vOut4:10.0, f4:700, d4:7.0, vCal:10.5, vWind:10.6, tempRoll1:165, tempRoll2:170, tempRoll3:160, gl:2.2, gr:2.2, mshift:0 };
+  Object.keys(def).forEach(k => document.getElementById(k).value = def[k]);
+  document.getElementById('hardFelt').checked = false;
+  speedKeys.forEach(k => prevSpeeds[k] = def[k]);
+  updateSimulation();
+};
+
+window.applyPreset = function(name) {
+  resetParams();
+  if (name === 'fastConv') { document.getElementById('vConv').value = 5.4; onSpeedChange('vConv'); return; }
+  if (name === 'slowConv') { document.getElementById('vConv').value = 1.8; onSpeedChange('vConv'); return; }
+  if (name === 'edgePause') document.getElementById('pause').value = 0.8;
+  if (name === 'shrinkDraft') { document.getElementById('vD3').value = 4.5; document.getElementById('vD6').value = 5.4; }
+  if (name === 'ipm1Deep') document.getElementById('d1').value = 13.5;
+  if (name === 'ipm2Deep') document.getElementById('d2').value = 13.5;
+  if (name === 'calSkew') { document.getElementById('gl').value = 3.8; document.getElementById('gr').value = 1.3; }
+  if (name === 'overheatCal') { document.getElementById('tempRoll1').value = 215; document.getElementById('tempRoll2').value = 220; document.getElementById('tempRoll3').value = 210; }
+  speedKeys.forEach(k => prevSpeeds[k] = parseFloat(document.getElementById(k).value));
+  updateSimulation();
+};
+
+let lastMetrics = {}, lastWebSig = '';
+function updateSimulation() {
+  const p = getP();
+  const layers = p.vLap / Math.max(0.5, p.vConv);
+  const layerRatio = layers / 10.0;
+  const draftRatio = p.vD6 / Math.max(0.5, p.vConv);
+
+  document.getElementById('calc-layers').textContent = layers.toFixed(1) + ' сл.';
+  document.getElementById('v-draftRatio').textContent = draftRatio.toFixed(2) + ' ×';
+
+  const totalFreq = p.f1 + p.f2 + p.f3 + p.f4;
+  const punchDensity = Math.round((totalFreq / Math.max(2.0, p.vCal)) * 0.99);
+  document.getElementById('hud-layers').textContent = layers.toFixed(1) + ' сл. (' + (layerRatio < 0.75 ? 'мало!' : (layerRatio > 1.35 ? 'много!' : 'норма')) + ')';
+  document.getElementById('hud-out').textContent = p.vCal.toFixed(1) + ' м/мин';
+  document.getElementById('hud-punch').textContent = punchDensity + ' прок/см²';
+
+  draftTopRolls.forEach(r => r.position.y = 0.30 + (p.dgap / 14) * 0.38);
+
+  // Регулировка жёсткости и мягкости: температура всех 3 валов + скорость прохождения через каландр (vCal)
+  const calTemps = [p.tempRoll1, p.tempRoll2, p.tempRoll3];
+  const avgTemp = (p.tempRoll1 + p.tempRoll2 + p.tempRoll3) / 3;
+  const maxRollTemp = Math.max(...calTemps);
+  const minRollTemp = Math.min(...calTemps);
+  const tempImbalance = (maxRollTemp - minRollTemp) > 25;
+
+  // Тепловой импульс прогрева: 1.00 = эталон (165°C при 10.5 м/мин).
+  // Увеличение скорости каландра снижает прогрев (полотно мягче), замедление каландра усиливает прогрев (полотно жёстче).
+  const thermalDose = ((avgTemp - 105) / 60) * Math.pow(10.5 / Math.max(2.0, p.vCal), 0.55);
+  const heatPct = Math.round(thermalDose * 100);
+  document.getElementById('heat-idx-lbl').textContent = 'Прогрев: ' + heatPct + '%';
+
+  const overheat = !p.hardFelt && (thermalDose > 1.32 || maxRollTemp > 210);
+  const underheat = (thermalDose < 0.72 || minRollTemp < 120);
+
+  const widthScale = Math.max(0.80, 1 - (draftRatio - 1.2) * 0.24);
+  const hasHeavyEdges = (p.pause > 0.2);
+  const hasDraftShrink = (draftRatio > 1.55);
+  const thermalShrink = overheat ? 0.08 : 0.0;
+  const hasAnyShrink = hasDraftShrink || overheat;
+
+  centerFold.visible = layerRatio < 0.75;
+  lapHeavyEdges.visible = hasHeavyEdges;
+  bridgeHeavyEdges.visible = hasHeavyEdges;
+  nomWidthGuides.visible = hasDraftShrink;
+  bridgeShrinkGlow.visible = hasDraftShrink;
+  bridgeShrinkGlow.scale.z = widthScale;
+
+  updateContinuousWebShape(layerRatio, p.pause, draftRatio);
+
+  const depths = [p.d1, p.d2, p.d3, p.d4], freqs = [p.f1, p.f2, p.f3, p.f4];
+  let firstBrokenIdx = -1;
+  const brokenList = [], isDelam = (p.d1 < 5.0 || punchDensity < 180);
+
+  depths.forEach((d, idx) => {
+    const isBroken = (idx === 0 && layerRatio > 1.35) || d > 12.0;
+    if (isBroken) { brokenList.push(idx + 1); if (firstBrokenIdx === -1) firstBrokenIdx = idx; }
+    ipmBrokenGroups[idx].visible = isBroken;
+    ipmWindows[idx].material.color.setHex(isBroken ? 0xef4444 : 0x38bdf8);
+    ipmWindows[idx].material.opacity = isBroken ? 0.36 : 0.22;
+    ipmDisplays[idx].material.map.dispose();
+    ipmDisplays[idx].material.map = makeDisplayTex(freqs[idx] + ' об/м', isBroken);
+    ipmDisplays[idx].material.needsUpdate = true;
+
+    ipmStripeLines[idx].visible = (firstBrokenIdx !== -1 && idx >= firstBrokenIdx);
+    ipmStripeLines[idx].scale.z = widthScale;
+    ipmEdgeBeads[idx].visible = hasHeavyEdges; ipmEdgeBeads[idx].scale.z = widthScale;
+    ipmShrinkBeads[idx].visible = hasDraftShrink; ipmShrinkBeads[idx].scale.z = widthScale;
+    ipmCenterFolds[idx].visible = (layerRatio < 0.75);
+    ipmDelamTopWebs[idx].visible = isDelam; ipmDelamTopWebs[idx].scale.z = widthScale;
+    ipmSegWebs[idx].scale.z = widthScale;
+    ipmSegWebs[idx].scale.y = Math.max(0.55, 1.15 - (d / 15) * 0.45);
+  });
+
+  const avgGap = (p.gl + p.gr) * 0.5, skewTilt = (p.gl - p.gr) * 0.018;
+  roll1.position.y = 1.66 + (avgGap - 2.2) * 0.03;
+  roll3.position.y = -0.54 - (avgGap - 2.2) * 0.03;
+  roll1.rotation.x = skewTilt; roll3.rotation.x = -skewTilt;
+  roll2.position.x = p.mshift * 0.025; arr2.position.x = roll2.position.x;
+
+  calTemps.forEach((temp, i) => {
+    const heat = Math.max(0, Math.min(1, (temp - 110) / 130));
+    rollMats[i].emissive.setRGB(heat * 0.45, heat * 0.12, 0);
+  });
+
+  const gapDiff = p.gl - p.gr, hasAnyBrokenNeedles = (firstBrokenIdx !== -1);
+  const finalWinderScale = widthScale * (1 - thermalShrink);
+  winderStripeRings.forEach((ring, rIdx) => { ring.visible = hasAnyBrokenNeedles; ring.position.z = (rIdx === 0 ? -0.55 : 0.42) * finalWinderScale; });
+  winderHeavyRings.forEach((ring, rIdx) => { ring.visible = hasHeavyEdges; ring.position.z = (rIdx === 0 ? -1.36 : 1.36) * finalWinderScale; });
+  winderShrinkRings.forEach((ring, rIdx) => { ring.visible = hasAnyShrink; ring.position.z = (rIdx === 0 ? -1.47 : 1.47) * finalWinderScale; });
+
+  const webColor = overheat ? 0xd97706 : (underheat ? 0xfdba74 : 0xf97316);
+  const webSig = [p.gl, p.gr, p.mshift, webColor, overheat, widthScale.toFixed(3), hasAnyBrokenNeedles, hasHeavyEdges, hasAnyShrink, thermalShrink].join('|');
+  if (webSig !== lastWebSig) {
+    rebuildCalenderWeb(p.gl, p.gr, p.mshift, webColor, overheat, widthScale, hasAnyBrokenNeedles, hasHeavyEdges, hasAnyShrink, thermalShrink);
+    updateWinderWaves(gapDiff, widthScale, thermalShrink);
+    lastWebSig = webSig;
+  }
+
+  const defects = [];
+  if (layerRatio < 0.75) defects.push({ lvl: 'crit', title: 'Раскладчик: мало слоёв (' + layers.toFixed(1) + ' сл.) — просветы и подворот', view: 'Слои перекрытия разошлись, в центре настила идёт продольный залом.', cause: 'Высокая скорость транспортёра (' + p.vConv.toFixed(1) + ') или малая скорость раскладчика (' + p.vLap.toFixed(1) + ').', fix: 'Выровнять соотношение (норма ~10 слоёв: раскладчик 30,0, транспортёр 3,0 м/мин).' });
+  if (layerRatio > 1.35) defects.push({ lvl: 'crit', title: 'Раскладчик → 1# ИПМ: избыток слоёв (' + layers.toFixed(1) + ' сл.)', view: 'Избыток слоёв набивается гармошкой перед 1# ИПМ, ломаются иглы.', cause: 'Медленный транспортёр (' + p.vConv.toFixed(1) + ') или быстрый раскладчик (' + p.vLap.toFixed(1) + ').', fix: 'Привести число слоёв к ~10 (увеличить транспортёр или снизить раскладчик).' });
+  if (hasHeavyEdges) defects.push({ lvl: 'warn', title: 'Раскладчик: тяжёлые края (жёлтая подсветка)', view: 'Утолщённые тяжёлые борта по краям полотна и рулона.', cause: 'Пауза каретки (' + p.pause.toFixed(1) + ' с) у бортов 4-метрового транспортёра.', fix: 'Убрать паузу каретки (0,0 с).' });
+  if (hasDraftShrink) defects.push({ lvl: 'crit', title: 'Драфтер: усадка и сужение ширины (' + draftRatio.toFixed(2) + '×)', view: 'Кромки втянулись внутрь относительно голубой линии ширины.', cause: 'Избыточная вытяжка между секциями драфтера и транспортёром.', fix: 'Снизить скорости выходных секций драфтера (норма 1,10–1,35×).' });
+  if (p.vWind < p.vCal - 0.5) defects.push({ lvl: 'warn', title: 'Намотчик: провисание полотна после каландра', view: 'Скорость намотчика (' + p.vWind.toFixed(1) + ') ниже выхода каландра (' + p.vCal.toFixed(1) + ').', cause: 'Несогласованность скоростей в ручном режиме.', fix: 'Включить режим АВТОМАТ или задать намотчику ' + (p.vCal + 0.1).toFixed(1) + ' м/мин.' });
+  if (p.vWind > p.vCal + 0.8) defects.push({ lvl: 'crit', title: 'Намотчик: перетяжка и обрыв полотна', view: 'Намотчик (' + p.vWind.toFixed(1) + ') тянет быстрее каландра (' + p.vCal.toFixed(1) + ').', cause: 'Завышена скорость намотчика в ручном режиме.', fix: 'Снизить скорость намотчика до ' + (p.vCal + 0.1).toFixed(1) + ' м/мин.' });
+  depths.forEach((d, idx) => {
+    if (d > 12.0) defects.push({ lvl: 'crit', title: (idx + 1) + '# ИПМ (' + (idx % 2 === 0 ? '↓ сверху' : '↑ снизу') + '): слом игл и полосы', view: 'Начиная с ' + (idx + 1) + '# ИПМ через каландр и на рулоне идут полосы.', cause: 'Глубина прокола ' + d.toFixed(1) + ' мм превышает 12,0 мм.', fix: 'Снизить глубину на ' + (idx + 1) + '# ИПМ до 7,0–10,5 мм и заменить иглы.' });
+  });
+  if (isDelam) defects.push({ lvl: 'warn', title: 'ИПМ: расслоение полотна', view: 'Верхний и нижний пласты расходятся (' + punchDensity + ' прок/см²).', cause: 'Малая глубина 1# ИПМ (' + p.d1.toFixed(1) + ' мм) или малая частота ударов.', fix: 'Увеличить глубину 1# ИПМ до 8,0–9,5 мм.' });
+  if (Math.abs(gapDiff) > 0.25) defects.push({ lvl: 'crit', title: 'Каландр → Намотчик: волны и неровная намотка рулона', view: 'Полотно внутри валов, но ' + (gapDiff > 0 ? 'слева (+Z)' : 'справа (−Z)') + ' идут волны и бугры намотки.', cause: 'Перекос зазора каландра (' + p.gl.toFixed(1) + ' / ' + p.gr.toFixed(1) + ' мм).', fix: 'Выровнять левый и правый зажим на 2,2 / 2,2 мм.' });
+  if (underheat) defects.push({ lvl: 'warn', title: 'Каландр: слабый прогрев (' + heatPct + '%) — полотно мягкое, ворсится', view: 'Недостаточный тепловой импульс (' + p.tempRoll1 + '/' + p.tempRoll2 + '/' + p.tempRoll3 + ' °C при ' + p.vCal.toFixed(1) + ' м/мин).', cause: 'Низкая температура валов или слишком высокая скорость каландра.', fix: 'Поднять температуру всех 3 валов (155–180 °C) ИЛИ снизить скорость каландра.' });
+  if (overheat) defects.push({ lvl: 'crit', title: 'Каландр: перегрев (' + heatPct + '%) — жёсткое «как корка» и усадка', view: 'Избыточный прогрев (' + p.tempRoll1 + '/' + p.tempRoll2 + '/' + p.tempRoll3 + ' °C при ' + p.vCal.toFixed(1) + ' м/мин).', cause: 'Высокая температура валов или слишком медленный ход полотна через каландр.', fix: 'Снизить температуру всех 3 валов (155–180 °C) ИЛИ увеличить скорость каландра.' });
+  if (tempImbalance) defects.push({ lvl: 'warn', title: 'Каландр: разброс температур между 3 валами', view: 'Разница нагрева между валами (' + p.tempRoll1 + '/' + p.tempRoll2 + '/' + p.tempRoll3 + ' °C) даёт разную жёсткость верха и низа.', cause: 'Отрегулированы не все валы каландра.', fix: 'Выровнять температуру всех 3 валов (разница не более 25 °C).' });
+
+  lastMetrics = { params: p, layers, layerRatio, punchDensity, thermalDose, heatPct, overheat, underheat, tempImbalance, isDelam, hasHeavyEdges, hasDraftShrink, hasAnyBrokenNeedles, finalWinderScale, defectsCount: defects.length, hasCrit: defects.some(d => d.lvl === 'crit') };
+
+  document.getElementById('hud-needles').textContent = brokenList.length ? 'Слом: ' + brokenList.join('#, ') + '# ИПМ' : 'Иглы целы';
+  document.getElementById('hud-gap').textContent = 'Прогрев ' + heatPct + '% • ' + p.tempRoll1 + '/' + p.tempRoll2 + '/' + p.tempRoll3 + '°C';
+
+  const badge = document.getElementById('status-badge'), listEl = document.getElementById('defect-list');
+  if (defects.length === 0) {
+    badge.className = 'badge'; badge.textContent = 'НОРМА';
+    listEl.innerHTML = '<div class="defect-card ok"><div class="defect-title">✓ Линия в норме (прогрев: ' + heatPct + '%, выход: ' + p.vCal.toFixed(1) + ' м/мин)</div><div class="defect-row">Температура 3 валов и скорость каландра дают эталонную жёсткость полотна.</div></div>';
+  } else {
+    const hasCrit = defects.some(d => d.lvl === 'crit');
+    badge.className = 'badge ' + (hasCrit ? 'crit' : 'warn');
+    badge.textContent = hasCrit ? 'БРАК / СБОЙ (' + defects.length + ')' : 'ОТКЛОНЕНИЕ (' + defects.length + ')';
+    listEl.innerHTML = defects.map(d => `<div class="defect-card ${d.lvl === 'warn' ? 'warn' : ''}"><div class="defect-title">${d.title}</div><div class="defect-row"><b>Вид:</b> ${d.view}</div><div class="defect-row"><b>Причина:</b> ${d.cause}</div><div class="defect-row"><b>Действие:</b> ${d.fix}</div></div>`).join('');
+  }
+  renderOtkData();
+}
+
+// МОДУЛЬ 1: ВИРТУАЛЬНЫЙ ОТК
+let otkMatType = 'tech', otkNoise = 0.0;
+window.toggleOtk = function() {
+  const modal = document.getElementById('otk-modal'), btn = document.getElementById('btn-otk-toggle');
+  const isOpen = modal.classList.toggle('open'); btn.classList.toggle('active', isOpen);
+  if (isOpen) renderOtkData();
+};
+window.setOtkMat = function(type) {
+  otkMatType = type;
+  document.getElementById('mat-tech').classList.toggle('active', type === 'tech');
+  document.getElementById('mat-visc').classList.toggle('active', type === 'visc');
+  renderOtkData();
+};
+window.takeOtkSample = function() { otkNoise = (Math.random() - 0.5) * 0.025; renderOtkData(); };
+
+function renderOtkData() {
+  const resEl = document.getElementById('otk-results');
+  if (!resEl || !lastMetrics.params) return;
+  const m = lastMetrics, p = m.params, tol = otkMatType === 'tech' ? 10 : 7;
+  const draftRatio = p.vD6 / Math.max(0.5, p.vConv);
+  const actualGsm = Math.max(25, Math.round(p.gsm * m.layerRatio * (1.20 / draftRatio) * (1.0 / m.finalWinderScale) * (1 + otkNoise)));
+  const devPct = ((actualGsm - p.gsm) / p.gsm) * 100, devSign = devPct >= 0 ? '+' : '', gsmOk = Math.abs(devPct) <= tol;
+
+  const baseH = Math.max(0.45, Math.min(12.2, (actualGsm / 115) * (p.gl + p.gr) / 4.4 * (1.15 - (p.d2 / 15) * 0.35)));
+  const edgeAdd = p.pause * 0.55, skewH = (p.gl - p.gr) * 0.24;
+  const hC = Math.max(0.2, Math.min(12.7, baseH)), hL = Math.max(0.2, Math.min(12.7, baseH + edgeAdd + skewH)), hR = Math.max(0.2, Math.min(12.7, baseH + edgeAdd - skewH));
+  const unevenH = Math.abs(hL - hC) > 0.25 || Math.abs(hR - hC) > 0.25 || Math.abs(hL - hR) > 0.25;
+
+  let handTitle = 'Распрямилось само (прогрев ' + m.heatPct + '%)', handDesc = 'Упругость в норме — температура 3 валов и скорость каландра согласованы.', handCls = 'ok';
+  if (m.underheat || m.isDelam) { handTitle = 'Мягкое, осталось смятым (прогрев ' + m.heatPct + '%)'; handDesc = 'Слабый прогрев — поднять T° 3 валов или снизить скорость каландра.'; handCls = 'bad'; }
+  else if (m.overheat) { handTitle = 'Жёсткое «как корка» (прогрев ' + m.heatPct + '%)'; handDesc = 'Перегрев — снизить T° 3 валов или увеличить скорость каландра.'; handCls = 'warn'; }
+  else if (m.tempImbalance) { handTitle = 'Разная жёсткость сторон'; handDesc = 'Разброс температур между 3 валами каландра.'; handCls = 'warn'; }
+
+  let vCls = 'ok', vText = '✓ СООТВЕТСТВУЕТ ЭТАЛОНУ И ТК — рулон в норме.';
+  if (!gsmOk || m.hasCrit || m.underheat || m.overheat) { vCls = 'red'; vText = '⛔ ОТКЛОНЕНИЕ → КРАСНАЯ БИРКА, дефектная ведомость, карантин и вызов технолога!'; }
+  else if (unevenH || m.hasHeavyEdges || m.tempImbalance) { vCls = 'yellow'; vText = '⚠ ОТКЛОНЕНИЕ ПО ЖЁСТКОСТИ/ТОЛЩИНЕ → Сверяем с эталоном, вызываем технолога.'; }
+
+  resEl.innerHTML = `
+    <div class="otk-card"><div class="otk-card-title"><span>1. Весы 0,01 г • Проба 10×10 см</span><span>Допуск: ±${tol}%</span></div>
+      <div class="otk-scale-row"><span>Масса: <b>${(actualGsm/100).toFixed(2)} г</b> × 100 =</span><span class="otk-big-num">${actualGsm} г/м²</span></div>
+      <div class="otk-scale-row"><span>Задание: <b>${p.gsm} г/м²</b> (<b>${devSign}${devPct.toFixed(1)}%</b>)</span><span class="otk-pill ${gsmOk?'ok':'bad'}">${gsmOk?'В ДОПУСКЕ':'ВНЕ ДОПУСКА'}</span></div></div>
+    <div class="otk-card"><div class="otk-card-title"><span>2. Толщиномер • 3 точки</span><span>${unevenH?'Перекос!':'Ровно'}</span></div>
+      <div class="otk-3pts">
+        <div class="pt-box ${Math.abs(hL-hC)>0.25?'alert':''}"><span class="pt-lbl">Левый (+Z)</span><span class="pt-val">${hL.toFixed(2)} мм</span></div>
+        <div class="pt-box"><span class="pt-lbl">Середина</span><span class="pt-val">${hC.toFixed(2)} мм</span></div>
+        <div class="pt-box ${Math.abs(hR-hC)>0.25?'alert':''}"><span class="pt-lbl">Правый (−Z)</span><span class="pt-val">${hR.toFixed(2)} мм</span></div>
+      </div></div>
+    <div class="otk-card"><div class="otk-card-title"><span>3. Сжатие в кулаке (жёсткость)</span><span class="otk-pill ${handCls}">${handCls==='ok'?'НОРМА':'ДЕФЕКТ'}</span></div>
+      <div style="font-weight:700;margin-bottom:2px;">${handTitle}</div><div style="color:#cbd5e1;">${handDesc}</div></div>
+    <div class="otk-verdict ${vCls}">${vText}</div>`;
+}
+
+// МОДУЛЬ 2: ЭКЗАМЕН БЕЗ ПОВТОРОВ
+const examBtn = document.getElementById('btn-exam-mode'), examBox = document.getElementById('exam-box');
+const presetBox = document.getElementById('preset-box'), defectList = document.getElementById('defect-list'), statusBadge = document.getElementById('status-badge');
+
+const examScenarios = [
+  { symptom: 'Симптом: полотно мягкое, ворсится и при сжатии в кулаке остаётся смятым.', hint: 'Откройте «4. Каландр»: поднимите температуру ВСЕХ 3 валов (155–180 °C) или снизьте скорость каландра.', apply: () => { document.getElementById('tempRoll1').value = 120; document.getElementById('tempRoll2').value = 125; document.getElementById('tempRoll3').value = 120; } },
+  { symptom: 'Симптом: полотно стало слишком жёстким («как корка»), появился глянец и усадка.', hint: 'Откройте «4. Каландр»: снизьте температуру ВСЕХ 3 валов (155–180 °C) или увеличьте скорость каландра.', apply: () => { document.getElementById('tempRoll1').value = 205; document.getElementById('tempRoll2').value = 210; document.getElementById('tempRoll3').value = 205; } },
+  { symptom: 'Симптом: полотно идёт слишком жёстким из-за медленного прохождения через каландр (5,0 м/мин).', hint: 'Откройте «4. Каландр» и увеличьте скорость каландра до 9,5–11,5 м/мин (в режиме АВТОМАТ намотчик подстроится сам).', apply: () => { document.getElementById('vCal').value = 5.0; onSpeedChange('vCal'); } },
+  { symptom: 'Симптом: слоёв укладки стало ~5,5 сл., по центру полотна пошёл продольный залом и просветы.', hint: 'Откройте вкладку «1. Укладка» и проверьте скорость нижнего транспортёра (норма 3,0 м/мин).', apply: () => { document.getElementById('vConv').value = 5.4; onSpeedChange('vConv'); } },
+  { symptom: 'Симптом: на входе в 1# ИПМ набиваются волны гармошкой и ломаются иглы.', hint: 'Откройте «1. Укладка» — слишком медленный нижний транспортёр (1,8 м/мин).', apply: () => { document.getElementById('vConv').value = 1.8; onSpeedChange('vConv'); } },
+  { symptom: 'Симптом: начиная с 2# ИПМ (↑ снизу) по полотну и рулону пошли две продольные полосы.', hint: 'Откройте «3. 4 ИПМ» и проверьте глубину прокола на 2# ИПМ (порог >12,0 мм).', apply: () => { document.getElementById('d2').value = 13.5; } },
+  { symptom: 'Симптом: полотно сузилось по ширине, появились просветы, масса 1 м² упала ниже допуска.', hint: 'Откройте «2. Драфтер» и проверьте скорости секций (избыточная вытяжка).', apply: () => { document.getElementById('vD3').value = 4.6; document.getElementById('vD6').value = 5.6; } },
+  { symptom: 'Симптом: на выходе с каландра пошли волны с одного края, рулон наматывается буграми.', hint: 'Откройте «4. Каландр» и выровняйте левый и правый зажим валов (2,2 / 2,2 мм).', apply: () => { document.getElementById('gl').value = 3.9; document.getElementById('gr').value = 1.4; } },
+  { symptom: 'Симптом: толщиномер показал резкое утолщение обоих краёв полотна по сравнению с серединой.', hint: 'Откройте «1. Укладка» и уберите паузу каретки раскладчика у бортов (0,0 с).', apply: () => { document.getElementById('pause').value = 0.8; } }
+];
+
+let examActive = false, examSolved = false, examStartTime = 0, wasteMeters = 0, lastExamTick = 0, currentScenario = null, showExamHint = false, examTimerId = null, remainingPool = [];
+
+function pickNextScenario() {
+  if (remainingPool.length === 0) remainingPool = examScenarios.map((_, i) => i);
+  return examScenarios[remainingPool.splice(Math.floor(Math.random() * remainingPool.length), 1)[0]];
+}
+
+function startExam() {
+  examActive = true; examSolved = false; showExamHint = false; wasteMeters = 0;
+  examStartTime = performance.now(); lastExamTick = examStartTime;
+  resetParams(); currentScenario = pickNextScenario(); currentScenario.apply();
+  presetBox.style.display = 'none'; defectList.style.display = 'none'; examBox.style.display = 'block';
+  examBtn.classList.add('running'); examBtn.textContent = 'Экзамен идёт...';
+  updateSimulation(); renderExamUI();
+  if (examTimerId) clearInterval(examTimerId);
+  examTimerId = setInterval(tickExam, 250);
+}
+
+function stopExam() {
+  examActive = false; examSolved = false;
+  if (examTimerId) clearInterval(examTimerId);
+  examBox.style.display = 'none'; presetBox.style.display = 'block'; defectList.style.display = 'block';
+  examBtn.classList.remove('running'); examBtn.textContent = 'Экзамен: сбой';
+  updateSimulation();
+}
+
+function tickExam() {
+  if (!examActive || examSolved) return;
+  const now = performance.now(), dt = (now - lastExamTick) / 1000; lastExamTick = now;
+  wasteMeters += ((lastMetrics.params ? lastMetrics.params.vCal : 10.5) / 60) * dt;
+  if (lastMetrics.defectsCount === 0) { examSolved = true; clearInterval(examTimerId); defectList.style.display = 'block'; }
+  renderExamUI();
+}
+
+function renderExamUI() {
+  if (!examActive) return;
+  const sec = Math.floor((performance.now() - examStartTime) / 1000);
+  const mm = String(Math.floor(sec / 60)).padStart(2, '0'), ss = String(sec % 60).padStart(2, '0');
+  if (!examSolved) {
+    statusBadge.className = 'badge crit'; statusBadge.textContent = 'ПОИСК СБОЯ';
+    examBox.innerHTML = `<div class="exam-banner"><div style="font-weight:700;color:#fca5a5;margin-bottom:3px;">⚡ ЭКЗАМЕН: НАЙДИТЕ И УСТРАНИТЕ СБОЙ</div><div>${currentScenario.symptom}</div><div class="exam-stats"><div class="exam-stat-box"><span class="lbl">Время</span><span class="val">${mm}:${ss}</span></div><div class="exam-stat-box"><span class="lbl">Брак в рулон</span><span class="val">${wasteMeters.toFixed(1)} м</span></div></div>${showExamHint ? `<div style="margin-top:5px;padding:4px 6px;background:#0f172a;border-left:3px solid #f59e0b;color:#fde68a;font-size:10px;">💡 ${currentScenario.hint}</div>` : ''}<div class="exam-actions"><button class="exam-act-btn sec" id="ex-hint-btn">${showExamHint ? 'Подсказка открыта' : 'Подсказка'}</button><button class="exam-act-btn sec" id="ex-exit-btn">Выйти</button></div></div>`;
+    document.getElementById('ex-hint-btn').onclick = () => { showExamHint = true; renderExamUI(); };
+    document.getElementById('ex-exit-btn').onclick = stopExam;
+  } else {
+    const grade = wasteMeters < 4.5 ? 'Отлично (5) — сбой устранён мгновенно!' : (wasteMeters < 10.0 ? 'Хорошо (4) — минимальный уход брака.' : 'Зачёт (3) — проверяйте узлы быстрее.');
+    examBox.innerHTML = `<div class="exam-banner solved"><div style="font-weight:700;color:#6ee7b7;margin-bottom:3px;">✓ СБОЙ УСТРАНЁН! ЛИНИЯ В НОРМЕ</div><div>${grade}</div><div class="exam-stats"><div class="exam-stat-box"><span class="lbl">Время</span><span class="val">${mm}:${ss}</span></div><div class="exam-stat-box"><span class="lbl">Ушло в брак</span><span class="val">${wasteMeters.toFixed(1)} м</span></div></div><div style="font-size:9.5px;color:#a7f3d0;">Новых задач в цикле без повтора: ${remainingPool.length}</div><div class="exam-actions"><button class="exam-act-btn" id="ex-next-btn">Следующий новый сбой</button><button class="exam-act-btn sec" id="ex-exit-btn">Выйти</button></div></div>`;
+    document.getElementById('ex-next-btn').onclick = startExam;
+    document.getElementById('ex-exit-btn').onclick = stopExam;
+  }
+}
+examBtn.onclick = () => { if (examActive) stopExam(); else startExam(); };
+
+speedKeys.forEach(sk => document.getElementById(sk).addEventListener('change', () => onSpeedChange(sk)));
+allIds.filter(k => !speedKeys.includes(k)).forEach(k => document.getElementById(k).addEventListener('change', updateSimulation));
+document.getElementById('hardFelt').addEventListener('change', updateSimulation);
+updateSimulation();
+
+// АНИМАЦИЯ
+let lastTime = performance.now(), simTime = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now; simTime += dt;
+  const p = getP();
+  const lapRate = p.vLap / 30.0, convRate = p.vConv / 3.0, draftRate = p.vD6 / 3.6, ipmRate = p.vOut4 / 10.0, calRate = p.vCal / 10.5, windRate = p.vWind / 10.6;
+  const lapOmega = 1.15 * Math.min(2.2, Math.max(0.35, lapRate));
+  const rawSin = Math.sin(simTime * lapOmega);
+  carriage.position.z = (p.pause > 0 ? Math.tanh(rawSin * (1 + p.pause * 2.2)) : rawSin) * 0.65;
+
+  lapRoll1.rotation.x += dt * 1.1 * Math.min(2.5, lapRate);
+  lapRoll2.rotation.x -= dt * 1.1 * Math.min(2.5, lapRate);
+  const layerScale = Math.max(0.4, Math.min(2.6, (p.vLap / Math.max(0.5, p.vConv)) / 10.0));
+  lapTex.offset.x -= dt * 0.28 * convRate; lapTex.repeat.x = 3.5 * layerScale;
+  draftTex.offset.x -= dt * 0.34 * draftRate;
+  punchedTex.offset.x -= dt * 0.38 * ipmRate;
+
+  const dSpds = [p.vD1, p.vD2, p.vD3, p.vD4, p.vD5, p.vD6, p.vD6 * 1.02];
+  draftBotRolls.forEach((r, idx) => { r.rotation.z -= dt * 1.2 * (dSpds[idx] / 3.3); });
+  draftTopRolls.forEach((r, idx) => { r.rotation.z += dt * 1.2 * (dSpds[idx] / 3.3); });
+
+  const depths = [p.d1, p.d2, p.d3, p.d4], freqs = [p.f1, p.f2, p.f3, p.f4];
+  ipmHeads.forEach((h, idx) => {
+    const dir = ipmDirs[idx], stroke = 0.25 + (depths[idx] / 15) * 0.36;
+    const offset = (Math.sin(simTime * (freqs[idx] / 75) + idx * 1.1) * 0.5 + 0.5) * stroke;
+    h.position.y = dir === -1 ? (0.88 - offset) : (-0.36 + offset);
+  });
+
+  const calOmega = 0.95 * calRate;
+  roll1.rotation.z += dt * calOmega; roll2.rotation.z -= dt * calOmega; roll3.rotation.z += dt * calOmega;
+  winderRoll.rotation.z += dt * 0.75 * windRate;
+
+  updateCamPos(); renderer.render(scene, camera);
+}
+window.addEventListener('resize', () => { camera.aspect = wrap.clientWidth / wrap.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(wrap.clientWidth, wrap.clientHeight); });
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
